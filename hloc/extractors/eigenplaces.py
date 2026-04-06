@@ -39,8 +39,9 @@ class EigenPlaces(BaseModel):
 
     def _init(self, conf):
         self.net = torch.hub.load(
-            "gmberton/" + conf["variant"],
+            "aukilabs/" + conf["variant"],
             "get_trained_model",
+            trust_repo=True,
             backbone=conf["backbone"],
             fc_output_dim=conf["fc_output_dim"],
         ).eval()
