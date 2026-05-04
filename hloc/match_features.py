@@ -12,6 +12,12 @@ from tqdm import tqdm
 
 from . import logger, matchers
 from .utils.base_model import dynamic_load
+from .utils.inference_device import (
+    dataloader_num_workers_match,
+    dataloader_pin_memory,
+    select_inference_device,
+    tensor_non_blocking,
+)
 from .utils.parsers import names_to_pair, names_to_pair_old, parse_retrieval
 
 """
@@ -241,19 +247,25 @@ def match_from_paths(
         logger.info("Skipping the matching.")
         return
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_inference_device()
+    logger.info("Using device %s for feature matching", device)
     Model = dynamic_load(matchers, conf["model"]["name"])
     model = Model(conf["model"]).eval().to(device)
 
+    nb = tensor_non_blocking(device)
     dataset = FeaturePairsDataset(pairs, feature_path_q, feature_path_ref)
     loader = torch.utils.data.DataLoader(
-        dataset, num_workers=5, batch_size=1, shuffle=False, pin_memory=True
+        dataset,
+        num_workers=dataloader_num_workers_match(device),
+        batch_size=1,
+        shuffle=False,
+        pin_memory=dataloader_pin_memory(device),
     )
     writer_queue = WorkQueue(partial(writer_fn, match_path=match_path), 5)
 
     for idx, data in enumerate(tqdm(loader, smoothing=0.1)):
         data = {
-            k: v if k.startswith("image") else v.to(device, non_blocking=True)
+            k: v if k.startswith("image") else v.to(device, non_blocking=nb)
             for k, v in data.items()
         }
         pred = model(data)

@@ -1,7 +1,7 @@
 from lightglue import LightGlue as LightGlue_
 
 from ..utils.base_model import BaseModel
-
+from ..utils.inference_device import select_inference_device
 
 class LightGlue(BaseModel):
     compiled = None
@@ -24,7 +24,12 @@ class LightGlue(BaseModel):
         if conf.get("compile_network", False):
             if not LightGlue.compiled:
                 LightGlue.compiled = LightGlue_(conf.pop("features"), **conf)
-                LightGlue.compiled = LightGlue.compiled.eval().cuda()
+                LightGlue.compiled = LightGlue.compiled.eval()
+                _device = select_inference_device()
+                if _device == "cuda":
+                    LightGlue.compiled = LightGlue.compiled.cuda()
+                else:
+                    LightGlue.compiled = LightGlue.compiled.to(_device)
                 LightGlue.compiled.compile()
             self.net = LightGlue.compiled
         else:
