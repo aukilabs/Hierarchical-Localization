@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from . import logger
+from .utils.inference_device import select_inference_device
 from .utils.io import list_h5_names
 from .utils.parsers import parse_image_lists
 from .utils.read_write_model import read_images_binary
@@ -108,7 +109,8 @@ def main(
         raise ValueError("Could not find any database image.")
     query_names = parse_names(query_prefix, query_list, query_names_h5)
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_inference_device()
+    logger.info("Using device %s for retrieval pairing", device)
     db_desc = get_descriptors(db_names, db_descriptors, name2db)
     query_desc = get_descriptors(query_names, descriptors)
     sim = torch.einsum("id,jd->ij", query_desc.to(device), db_desc.to(device))

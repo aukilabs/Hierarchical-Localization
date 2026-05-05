@@ -15,6 +15,12 @@ from tqdm import tqdm
 
 from . import extractors, logger
 from .utils.base_model import dynamic_load
+from .utils.inference_device import (
+    dataloader_num_workers_extract,
+    dataloader_pin_memory,
+    select_inference_device,
+    tensor_non_blocking,
+)
 from .utils.io import list_h5_names, read_image
 from .utils.parsers import parse_image_lists
 
@@ -276,16 +282,21 @@ def main(
         logger.info("Skipping the extraction.")
         return feature_path
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_inference_device()
+    logger.info("Using device %s for feature extraction", device)
     Model = dynamic_load(extractors, conf["model"]["name"])
     model = Model(conf["model"]).eval().to(device)
 
+    nb = tensor_non_blocking(device)
     loader = torch.utils.data.DataLoader(
-        dataset, num_workers=1, shuffle=False, pin_memory=True
+        dataset,
+        num_workers=dataloader_num_workers_extract(device),
+        shuffle=False,
+        pin_memory=dataloader_pin_memory(device),
     )
     for idx, data in enumerate(tqdm(loader)):
         name = dataset.names[idx]
-        pred = model({"image": data["image"].to(device, non_blocking=True)})
+        pred = model({"image": data["image"].to(device, non_blocking=nb)})
         pred = {k: v[0].cpu().numpy() for k, v in pred.items()}
 
         pred["image_size"] = original_size = data["original_size"][0].numpy()
